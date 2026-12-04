@@ -1,6 +1,9 @@
 import frappe
 from frappe import _
 
+# the page depends on ?name=&token=, but the website cache is keyed by path alone
+no_cache = 1
+
 def get_context(context):
 	name = frappe.form_dict.get("name")
 	token = frappe.form_dict.get("token")

@@ -11,7 +11,7 @@ def get_contract_summary(employee: str) -> dict:
 	if not frappe.db.exists("Employee", employee):
 		frappe.throw(_("Employee {0} not found").format(employee), frappe.DoesNotExistError)
 
-	contracts = frappe.get_all(
+	contracts = frappe.get_list(
 		"Wethaaq Contract",
 		filters={"employee": employee, "status": "Active"},
 		fields=["name", "contract_type", "start_date", "end_date", "basic_salary", "content_hash"],
@@ -74,7 +74,7 @@ def get_employee_contracts(employee: str, status: str = None) -> dict:
 	if status:
 		filters["status"] = status
 
-	contracts = frappe.get_all(
+	contracts = frappe.get_list(
 		"Wethaaq Contract",
 		filters=filters,
 		fields=[
