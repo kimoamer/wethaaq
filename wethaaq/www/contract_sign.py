@@ -1,78 +1,56 @@
 import frappe
 from frappe import _
 
+from wethaaq.signing import pending_snapshot, validated_signature
+
+# Anonymous pages with secret URL parameters must never be cached.
+no_cache = 1
+
+
+def _get_pending_contract(name, token, for_update=False):
+	if not isinstance(name, str) or not name or not isinstance(token, str) or not token:
+		return None, None
+	try:
+		contract = frappe.get_doc("Wethaaq Contract", name, for_update=for_update)
+	except frappe.DoesNotExistError:
+		return None, None
+	return contract, pending_snapshot(contract, token)
+
+
 def get_context(context):
+	context.no_cache = 1
 	name = frappe.form_dict.get("name")
 	token = frappe.form_dict.get("token")
-	
-	if not name or not token:
-		context.error_message = _("Invalid link. Missing parameters.")
+	contract, snapshot = _get_pending_contract(name, token)
+	if not snapshot:
+		context.error_message = _("Invalid, expired, or already used signing link. Please contact HR.")
 		return context
-
-	frappe.flags.ignore_permissions = True
-	try:
-		if not frappe.db.exists("Wethaaq Contract", name):
-			context.error_message = _("Contract not found.")
-			return context
-
-		contract = frappe.get_doc("Wethaaq Contract", name)
-
-		if not contract.content_hash or contract.content_hash[:10] != token:
-			context.error_message = _("Invalid or expired token.")
-			return context
-
-		context.contract = contract
-		context.has_signature = bool(contract.employee_signature)
-		
-		# Pre-fetch template HTML
-		context.template_html = ""
-		if contract.template:
-			template_content = frappe.db.get_value("Wethaaq Contract Template", contract.template, "content")
-			if template_content:
-				context.template_html = frappe.render_template(template_content, {"doc": contract})
-				
-		# Pre-fetch appendices HTML
-		context.appendices_html_list = []
-		if contract.appendices:
-			for appx in contract.appendices:
-				if appx.clause:
-					clause_html = appx.clause_content or frappe.db.get_value("Wethaaq Clause", appx.clause, "content")
-					if clause_html:
-						clause_rendered = frappe.render_template(clause_html, {"doc": contract})
-					else:
-						clause_rendered = ""
-					context.appendices_html_list.append({
-						"clause": appx.clause,
-						"html": clause_rendered
-					})
-
-	finally:
-		frappe.flags.ignore_permissions = False
-
+	# Expose the snapshot and only the values required by the form.
+	context.contract = frappe._dict(snapshot["contract"])
+	context.template_html = snapshot["template_html"]
+	context.appendices_html_list = snapshot["appendices"]
+	context.has_signature = False
+	context.signing_name = contract.name
+	context.signing_token = token
 	return context
 
-@frappe.whitelist(allow_guest=True)
+
+@frappe.whitelist(allow_guest=True, methods=["POST"])
 def submit_signature(name, token, signature):
-	if not name or not token or not signature:
-		frappe.throw(_("Missing required parameters"))
-
-	frappe.flags.ignore_permissions = True
+	# Lock the saved row so two submissions or a reissue cannot consume the same
+	# link concurrently. No global ignore_permissions flag is needed.
+	contract, snapshot = _get_pending_contract(name, token, for_update=True)
+	if not snapshot:
+		frappe.throw(_("Invalid, expired, or already used signing link."), frappe.PermissionError)
 	try:
-		if not frappe.db.exists("Wethaaq Contract", name):
-			frappe.throw(_("Contract not found"))
-
-		contract = frappe.get_doc("Wethaaq Contract", name)
-		if not contract.content_hash or contract.content_hash[:10] != token:
-			frappe.throw(_("Invalid token"))
-			
-		if contract.employee_signature:
-			frappe.throw(_("Contract is already signed."))
-
-		# Frappe's Signature field can accept the raw Data URI string
-		contract.db_set("employee_signature", signature)
-		contract.db_set("status", "Signed")
-		contract.add_comment("Comment", _("Contract signed successfully by employee."))
-	finally:
-		frappe.flags.ignore_permissions = False
-
+		image = validated_signature(signature)
+	except ValueError:
+		frappe.throw(_("Please provide a valid signature image."))
+	contract.db_set({
+		"employee_signature": image,
+		"status": "Active" if contract.status == "Active" else "Signed",
+		"signing_token_digest": None,
+		"signing_expires_at": None,
+	})
+	contract.add_comment("Comment", _("Electronic signature received using the issued contract link."))
 	return {"status": "success"}

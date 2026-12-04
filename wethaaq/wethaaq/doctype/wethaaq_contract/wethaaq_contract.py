@@ -2,11 +2,16 @@
 # For license information, please see license.txt
 
 import hashlib
+from html import escape
+from urllib.parse import urlencode
 
 import frappe
 from frappe import _
 from frappe.model.document import Document
 from frappe.utils import flt, getdate, today
+
+from wethaaq.access import require_employee_access, require_company_access
+from wethaaq.signing import build_snapshot, new_signing_link
 
 
 SALARY_ASSIGNMENT_FIELD_MAP = {
@@ -33,6 +38,12 @@ class WethaaqContract(Document):
 
 	def validate(self):
 		self.validate_dates()
+		if self.employee:
+			employee_company = require_employee_access(self.employee)
+			if self.company:
+				require_company_access(self.company)
+				if self.company != employee_company:
+					frappe.throw(_("Contract company must match the employee's company."))
 		self.validate_active_employee()
 		self.sync_salary_from_assignment()
 		self.render_salary_clause_snapshot()
@@ -174,82 +185,83 @@ class WethaaqContract(Document):
 
 	# ── E-Signature ────────────────────────────────────────────────
 
-	@frappe.whitelist()
+	def _saved_contract_for_action(self):
+		"""Do not trust fields or state sent in a client-side document payload."""
+		if self.is_new():
+			frappe.throw(_("Save and submit the contract first."))
+		doc = frappe.get_doc("Wethaaq Contract", self.name, for_update=True)
+		doc.check_permission("write")
+		if doc.docstatus != 1:
+			frappe.throw(_("Only submitted contracts can use this action."))
+		require_employee_access(doc.employee)
+		require_company_access(doc.company)
+		return doc
+
+	@frappe.whitelist(methods=["POST"])
 	def send_for_esignature(self):
-		"""Dispatches contract securely via email to the employee for signature."""
-		allowed_statuses = {"Review", "Draft", "Active"}
-		if self.status not in allowed_statuses:
-			frappe.throw(
-				_("Cannot send for e-signature when contract status is '{0}'").format(self.status)
-			)
+		"""Issue a fresh, expiring link to the saved contract's rendered terms."""
+		doc = self._saved_contract_for_action()
+		# Legacy releases could set Signed on email dispatch alone. Such unsigned
+		# contracts may be reissued, but existing real signatures are never replaced.
+		if doc.status not in {"Review", "Draft", "Active", "Signed"} or doc.employee_signature:
+			frappe.throw(_("This contract is not eligible for a new signing request."))
 
-		if not self.content_hash:
-			self.freeze_contract_version()
-
-		employee_email = frappe.db.get_value("Employee", self.employee, "company_email")
+		employee_email = frappe.db.get_value("Employee", doc.employee, "company_email")
 		if not employee_email:
-			employee_email = frappe.db.get_value("Employee", self.employee, "personal_email")
-
+			employee_email = frappe.db.get_value("Employee", doc.employee, "personal_email")
 		if not employee_email:
 			frappe.throw(_("Employee must have a Company Email or Personal Email set to receive the contract."))
 
-		token = self.content_hash[:10]
-		site_url = frappe.utils.get_url()
-		sign_url = f"{site_url}/contract_sign?name={self.name}&token={token}"
+		snapshot = build_snapshot(doc)
+		token, values = new_signing_link(snapshot)
+		# Keep already-active paper contracts active; sending an email is not signing.
+		values["status"] = "Active" if doc.status == "Active" else "Review"
+		if "/contract_sign?" in (doc.evidence_pack_uri or ""):
+			values["evidence_pack_uri"] = None  # legacy field was incorrectly used for the link
+		doc.db_set(values)
 
-		subject = _("Signature Required: Employment Contract {0}").format(self.name)
+		query = urlencode({"name": doc.name, "token": token})
+		sign_url = f"{frappe.utils.get_url()}/contract_sign?{query}"
+		subject = _("Signature Required: Employment Contract {0}").format(doc.name)
 		message = f"""
-		<p>Dear {self.employee_name or self.employee},</p>
-		<p>Your employment contract (<b>{self.name}</b>) is ready for your review and signature.</p>
-		<p>Please click the secure link below to review the terms and provide your electronic signature:</p>
-		<p><a href="{sign_url}" style="display:inline-block;padding:10px 20px;background:#007bff;color:#fff;text-decoration:none;border-radius:4px;">Review & Sign Contract</a></p>
+		<p>Dear {escape(doc.employee_name or doc.employee)},</p>
+		<p>Your employment contract (<b>{escape(doc.name)}</b>) is ready for your review and signature.</p>
+		<p><a href="{escape(sign_url, quote=True)}">Review &amp; Sign Contract</a></p>
 		<p>If you have any questions, please contact the HR department.</p>
 		"""
-
 		frappe.sendmail(
-			recipients=[employee_email],
-			subject=subject,
-			message=message,
-			reference_doctype="Wethaaq Contract",
-			reference_name=self.name
+			recipients=[employee_email], subject=subject, message=message,
+			reference_doctype="Wethaaq Contract", reference_name=doc.name,
 		)
-
-		self.db_set("evidence_pack_uri", sign_url)
-		self.db_set("status", "Signed")
-
-		self._log_hris_event(f"Contract {self.name} sent for e-signature to {employee_email}.")
+		doc._log_hris_event(f"Contract {doc.name} sent for e-signature.")
 		return sign_url
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["POST"])
 	def mark_as_active(self):
-		"""Marks a Signed contract as Active"""
-		if self.status != "Signed":
-			frappe.throw(_("Only Signed contracts can be marked as Active."))
+		"""Activate a contract that actually completed electronic signing."""
+		doc = self._saved_contract_for_action()
+		if doc.status != "Signed" or not doc.employee_signature:
+			frappe.throw(_("Only contracts with a completed employee signature can be activated by this action."))
+		doc.db_set("status", "Active")
+		doc._log_hris_event(f"Contract {doc.name} marked as Active manually.")
 
-		self.db_set("status", "Active")
-		self._log_hris_event(f"Contract {self.name} marked as Active manually.")
-
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["POST"])
 	def terminate_contract(self, termination_date=None, reason=None):
-		"""Terminates an Active or Signed contract"""
-		if self.status in ["Terminated", "Cancelled", "Expired"]:
-			frappe.throw(_("Contract is already in an inactive state ({0}).").format(self.status))
-
-		if not termination_date:
-			termination_date = frappe.utils.today()
-
-		if frappe.utils.getdate(termination_date) < frappe.utils.getdate(self.start_date):
+		"""Terminate a submitted contract and revoke its pending signing link."""
+		doc = self._saved_contract_for_action()
+		if doc.status in {"Terminated", "Cancelled", "Expired", "Archived"}:
+			frappe.throw(_("Contract is already in an inactive state ({0}).").format(doc.status))
+		termination_date = termination_date or today()
+		if getdate(termination_date) < getdate(doc.start_date):
 			frappe.throw(_("Termination date cannot be before the contract start date."))
-
-		self.db_set("status", "Terminated")
-		self.db_set("termination_date", termination_date)
+		values = {
+			"status": "Terminated", "termination_date": termination_date,
+			"signing_token_digest": None, "signing_expires_at": None,
+		}
 		if reason:
-			self.db_set("termination_reason", reason)
-
-		log_msg = f"Contract {self.name} terminated manually on {termination_date}."
-		if reason:
-			log_msg += f" Reason: {reason}"
-		self._log_hris_event(log_msg)
+			values["termination_reason"] = reason
+		doc.db_set(values)
+		doc._log_hris_event(f"Contract {doc.name} terminated manually on {termination_date}.")
 
 	# ── Internal Helpers ───────────────────────────────────────────
 
@@ -286,12 +298,12 @@ def _get_salary_assignment_details(employee, reference_date=None, company=None):
 		if meta.has_field(source_field):
 			fields.append(source_field)
 
-	assignments = frappe.get_all(
+	assignments = frappe.get_list(
 		"Salary Structure Assignment",
 		filters=filters,
 		fields=fields,
 		order_by="from_date desc, creation desc",
-		limit=1,
+		limit_page_length=1,
 	)
 	if not assignments:
 		return None
@@ -317,6 +329,11 @@ def on_submit_hook(doc, method):
 def get_salary_assignment_details(employee, reference_date=None, company=None):
 	"""Return contract salary values from the effective approved SSA."""
 	frappe.has_permission("Wethaaq Contract", ptype="write", throw=True)
+	employee_company = require_employee_access(employee)
+	company = company or employee_company
+	require_company_access(company)
+	if company != employee_company:
+		frappe.throw(_("Contract company must match the employee's company."))
 	return _get_salary_assignment_details(employee, reference_date, company) or {}
 
 
@@ -327,11 +344,14 @@ def fetch_clauses_from_template(template):
 		return []
 
 	template_doc = frappe.get_doc("Wethaaq Contract Template", template)
+	template_doc.check_permission("read")
 	clauses = []
 	for row in template_doc.get("clauses", []):
 		clause_content = row.clause_content
 		if not clause_content and row.clause:
-			clause_content = frappe.db.get_value("Wethaaq Clause", row.clause, "content")
+			clause_doc = frappe.get_doc("Wethaaq Clause", row.clause)
+			clause_doc.check_permission("read")
+			clause_content = clause_doc.content
 		clauses.append({
 			"clause": row.clause,
 			"clause_content": clause_content or "",

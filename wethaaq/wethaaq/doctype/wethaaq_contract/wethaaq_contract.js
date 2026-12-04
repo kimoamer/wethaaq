@@ -31,7 +31,7 @@ frappe.ui.form.on("Wethaaq Contract", {
         frm.trigger("setup_representatives_options");
 
         if (frm.doc.docstatus === 1) {
-            if (["Draft", "Review", "Active"].includes(frm.doc.status)) {
+            if (["Draft", "Review", "Active", "Signed"].includes(frm.doc.status) && !frm.doc.employee_signature) {
                 frm.add_custom_button(__("Send for E-Signature"), () => {
                     frappe.confirm(
                         __("Send contract {0} for e-signature?", [frm.doc.name]),
@@ -41,7 +41,7 @@ frappe.ui.form.on("Wethaaq Contract", {
                                 doc: frm.doc,
                                 callback(r) {
                                     if (!r.exc) {
-                                        frappe.msgprint(__("Contract sent for E-Signature. Evidence URI tracked."));
+                                        frappe.msgprint(__("Contract sent for E-Signature. Awaiting employee signature."));
                                         frm.reload_doc();
                                     }
                                 }
@@ -51,7 +51,7 @@ frappe.ui.form.on("Wethaaq Contract", {
                 }, __("Actions"));
             }
 
-            if (frm.doc.status === "Signed") {
+            if (frm.doc.status === "Signed" && frm.doc.employee_signature) {
                 frm.add_custom_button(__("Mark as Active"), () => {
                     frappe.confirm(
                         __("Mark this contract as Active?"),

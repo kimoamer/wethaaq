@@ -86,7 +86,7 @@
         margin-left: 10px;
     }
 </style>
-<script src="https://cdn.jsdelivr.net/npm/signature_pad@4.0.0/dist/signature_pad.umd.min.js"></script>
+<meta name="referrer" content="no-referrer">
 {% endblock %}
 
 {% block page_content %}
@@ -191,56 +191,75 @@
 
 <script>
     frappe.ready(function () {
-        if (document.getElementById('signature-pad')) {
-            var canvas = document.getElementById('signature-pad');
+        const canvas = document.getElementById('signature-pad');
+        if (!canvas) return;
+        const submit = document.getElementById('submit-signature');
+        const clear = document.getElementById('clear-signature');
+        const ctx = canvas.getContext('2d');
+        if (window.innerWidth < 700) canvas.width = Math.max(220, window.innerWidth - 100);
+        canvas.style.touchAction = 'none';
+        ctx.lineWidth = 2;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.strokeStyle = '#000';
+        let drawing = false, ink = false, completed = false;
 
-            // Adjust canvas width for smaller screens
-            if (window.innerWidth < 700) {
-                canvas.width = window.innerWidth - 100;
-            }
-
-            var signaturePad = new SignaturePad(canvas, {
-                backgroundColor: 'rgba(255, 255, 255, 0)',
-                penColor: 'rgb(0, 0, 0)'
-            });
-
-            document.getElementById('clear-signature').addEventListener('click', function () {
-                signaturePad.clear();
-            });
-
-            document.getElementById('submit-signature').addEventListener('click', function () {
-                if (signaturePad.isEmpty()) {
-                    frappe.msgprint("{{ _('Please provide a signature first.') }}");
-                    return;
-                }
-
-                // Get base64 string
-                var dataUrl = signaturePad.toDataURL('image/png');
-
-                // Show loading on button
-                var $btn = $(this);
-                $btn.prop('disabled', true).text("{{ _('Submitting...') }}");
-
-                frappe.call({
-                    method: 'wethaaq.www.contract_sign.submit_signature',
-                    args: {
-                        name: '{{ frappe.form_dict.get("name", "") }}',
-                        token: '{{ frappe.form_dict.get("token", "") }}',
-                        signature: dataUrl
-                    },
-                    callback: function (r) {
-                        if (!r.exc) {
-                            frappe.show_alert({ message: "{{ _('Contract signed successfully.') }}", indicator: 'green' });
-                            setTimeout(function () {
-                                window.location.reload();
-                            }, 2000);
-                        } else {
-                            $btn.prop('disabled', false).text("{{ _('Submit Document') }}");
-                        }
-                    }
-                });
-            });
+        function point(event) {
+            const rect = canvas.getBoundingClientRect();
+            return [(event.clientX - rect.left) * canvas.width / rect.width,
+                    (event.clientY - rect.top) * canvas.height / rect.height];
         }
+        canvas.addEventListener('pointerdown', function (event) {
+            if (completed || drawing || (event.pointerType === 'mouse' && event.button !== 0)) return;
+            event.preventDefault();
+            drawing = true;
+            canvas.setPointerCapture(event.pointerId);
+            const [x, y] = point(event);
+            ctx.beginPath();
+            ctx.moveTo(x, y);
+        });
+        canvas.addEventListener('pointermove', function (event) {
+            if (!drawing || completed) return;
+            const [x, y] = point(event);
+            ctx.lineTo(x, y);
+            ctx.stroke();
+            ink = true;
+        });
+        ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(function (name) {
+            canvas.addEventListener(name, function () { drawing = false; });
+        });
+        clear.addEventListener('click', function () {
+            if (completed) return;
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ink = false;
+        });
+        submit.addEventListener('click', function () {
+            if (!ink) {
+                frappe.msgprint({{ _("Please provide a signature first.") | tojson }});
+                return;
+            }
+            submit.disabled = true;
+            frappe.call({
+                method: 'wethaaq.www.contract_sign.submit_signature',
+                type: 'POST',
+                args: {
+                    name: {{ signing_name | tojson }},
+                    token: {{ signing_token | tojson }},
+                    signature: canvas.toDataURL('image/png')
+                },
+                callback: function (r) {
+                    if (!r.exc && r.message && r.message.status === 'success') {
+                        completed = true;
+                        clear.disabled = true;
+                        submit.textContent = {{ _("Contract signed successfully.") | tojson }};
+                        frappe.show_alert({message: {{ _("Contract signed successfully.") | tojson }}, indicator: 'green'});
+                    } else {
+                        submit.disabled = false;
+                    }
+                },
+                error: function () { submit.disabled = false; }
+            });
+        });
     });
 </script>
 {% endif %}

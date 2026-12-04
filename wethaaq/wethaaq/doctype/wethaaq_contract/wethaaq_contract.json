@@ -54,6 +54,10 @@
   "content_hash",
   "evidence_pack_uri",
   "employee_signature",
+  "signing_snapshot_hash",
+  "signing_snapshot",
+  "signing_expires_at",
+  "signing_token_digest",
   "amended_from",
   "appendices_section",
   "appendices"
@@ -62,7 +66,7 @@
   {
    "fieldname": "employee_section",
    "fieldtype": "Section Break",
-   "label": "Employee Details / \u0628\u064a\u0627\u0646\u0627\u062a \u0627\u0644\u0645\u0648\u0638\u0641"
+   "label": "Employee Details / بيانات الموظف"
   },
   {
    "fieldname": "employee",
@@ -81,12 +85,12 @@
   {
    "fieldname": "national_id",
    "fieldtype": "Data",
-   "label": "National ID / \u0631\u0642\u0645 \u0627\u0644\u0628\u0637\u0627\u0642\u0629 \u0627\u0644\u0634\u062e\u0635\u064a\u0629"
+   "label": "National ID / رقم البطاقة الشخصية"
   },
   {
    "fieldname": "passport_number",
    "fieldtype": "Data",
-   "label": "Passport Number / \u0631\u0642\u0645 \u062c\u0648\u0627\u0632 \u0627\u0644\u0633\u0641\u0631"
+   "label": "Passport Number / رقم جواز السفر"
   },
   {
    "fieldname": "cb_employee",
@@ -95,17 +99,17 @@
   {
    "fieldname": "governorate",
    "fieldtype": "Data",
-   "label": "Governorate / \u0627\u0644\u0645\u062d\u0627\u0641\u0638\u0629"
+   "label": "Governorate / المحافظة"
   },
   {
    "fieldname": "current_address",
    "fieldtype": "Small Text",
-   "label": "Residence Address / \u0645\u0642\u0631 \u0627\u0644\u0625\u0642\u0627\u0645\u0629"
+   "label": "Residence Address / مقر الإقامة"
   },
   {
    "fieldname": "company_contract_section",
    "fieldtype": "Section Break",
-   "label": "Company & Contract / \u0627\u0644\u0634\u0631\u0643\u0629 \u0648\u0627\u0644\u0639\u0642\u062f"
+   "label": "Company & Contract / الشركة والعقد"
   },
   {
    "fieldname": "job_offer",
@@ -137,12 +141,12 @@
   {
    "fieldname": "legal_representative",
    "fieldtype": "Data",
-   "label": "Legal Representative / \u0627\u0644\u0645\u0645\u062b\u0644 \u0627\u0644\u0642\u0627\u0646\u0648\u0646\u0649"
+   "label": "Legal Representative / الممثل القانونى"
   },
   {
    "fieldname": "legal_representative_title",
    "fieldtype": "Data",
-   "label": "Representative Title / \u0635\u0641\u0629 \u0627\u0644\u0645\u0645\u062b\u0644 \u0627\u0644\u0642\u0627\u0646\u0648\u0646\u0649"
+   "label": "Representative Title / صفة الممثل القانونى"
   },
   {
    "fieldname": "cb_company",
@@ -182,40 +186,40 @@
   {
    "fieldname": "job_details_section",
    "fieldtype": "Section Break",
-   "label": "Job Details / \u062a\u0641\u0627\u0635\u064a\u0644 \u0627\u0644\u0648\u0638\u064a\u0641\u0629"
+   "label": "Job Details / تفاصيل الوظيفة"
   },
   {
    "fieldname": "designation",
    "fieldtype": "Link",
-   "label": "Designation / \u0627\u0644\u0648\u0638\u064a\u0641\u0629",
+   "label": "Designation / الوظيفة",
    "options": "Designation"
   },
   {
    "fieldname": "job_duties",
    "fieldtype": "Text Editor",
-   "label": "Job Duties / \u0645\u0647\u0627\u0645 \u0627\u0644\u0639\u0645\u0644"
+   "label": "Job Duties / مهام العمل"
   },
   {
    "fieldname": "work_schedule_section",
    "fieldtype": "Section Break",
-   "label": "Work Schedule / \u062c\u062f\u0648\u0644 \u0627\u0644\u0639\u0645\u0644"
+   "label": "Work Schedule / جدول العمل"
   },
   {
    "fieldname": "work_nature",
    "fieldtype": "Select",
-   "label": "Work Nature / \u0637\u0628\u064a\u0639\u0629 \u0627\u0644\u0639\u0645\u0644",
-   "options": "\nDaily / \u064a\u0648\u0645\u0649\nWeekly / \u0623\u0633\u0628\u0648\u0639\u0649\nMonthly / \u0634\u0647\u0631\u0649"
+   "label": "Work Nature / طبيعة العمل",
+   "options": "\nDaily / يومى\nWeekly / أسبوعى\nMonthly / شهرى"
   },
   {
    "fieldname": "working_hours_per_day",
    "fieldtype": "Float",
-   "label": "Working Hours Per Day / \u0633\u0627\u0639\u0627\u062a \u0627\u0644\u0639\u0645\u0644 \u0627\u0644\u064a\u0648\u0645\u064a\u0629",
+   "label": "Working Hours Per Day / ساعات العمل اليومية",
    "precision": "1"
   },
   {
    "fieldname": "working_days_per_week",
    "fieldtype": "Int",
-   "label": "Working Days Per Week / \u0623\u064a\u0627\u0645 \u0627\u0644\u0639\u0645\u0644 \u0627\u0644\u0623\u0633\u0628\u0648\u0639\u064a\u0629"
+   "label": "Working Days Per Week / أيام العمل الأسبوعية"
   },
   {
    "fieldname": "cb_schedule",
@@ -224,22 +228,22 @@
   {
    "fieldname": "work_start_time",
    "fieldtype": "Time",
-   "label": "Work Start Time / \u0628\u062f\u0627\u064a\u0629 \u0627\u0644\u0639\u0645\u0644"
+   "label": "Work Start Time / بداية العمل"
   },
   {
    "fieldname": "work_end_time",
    "fieldtype": "Time",
-   "label": "Work End Time / \u0646\u0647\u0627\u064a\u0629 \u0627\u0644\u0639\u0645\u0644"
+   "label": "Work End Time / نهاية العمل"
   },
   {
    "fieldname": "salary_section",
    "fieldtype": "Section Break",
-   "label": "Salary Details / \u062a\u0641\u0627\u0635\u064a\u0644 \u0627\u0644\u0623\u062c\u0631"
+   "label": "Salary Details / تفاصيل الأجر"
   },
   {
    "fieldname": "basic_salary",
    "fieldtype": "Currency",
-   "label": "Basic Salary / \u0627\u0644\u0623\u062c\u0631 \u0627\u0644\u0623\u0633\u0627\u0633\u0649",
+   "label": "Basic Salary / الأجر الأساسى",
    "options": "currency"
   },
   {
@@ -254,17 +258,17 @@
    "fieldtype": "Column Break"
   },
   {
-   "description": "Auto-calculated if salary and hours are set / \u064a\u062a\u0645 \u062d\u0633\u0627\u0628\u0647 \u062a\u0644\u0642\u0627\u0626\u064a\u0627\u064b",
+   "description": "Auto-calculated if salary and hours are set / يتم حسابه تلقائياً",
    "fieldname": "hourly_rate",
    "fieldtype": "Currency",
-   "label": "Hourly Rate / \u0627\u0644\u0623\u062c\u0631 \u0628\u0627\u0644\u0633\u0627\u0639\u0629",
+   "label": "Hourly Rate / الأجر بالساعة",
    "options": "currency"
   },
   {
    "collapsible": 1,
    "fieldname": "status_section",
    "fieldtype": "Section Break",
-   "label": "Status & Legal / \u0627\u0644\u062d\u0627\u0644\u0629 \u0648\u0627\u0644\u0642\u0627\u0646\u0648\u0646"
+   "label": "Status & Legal / الحالة والقانون"
   },
   {
    "default": "Draft",
@@ -308,19 +312,22 @@
    "fieldname": "content_hash",
    "fieldtype": "Data",
    "label": "Content Hash",
-   "read_only": 1
+   "read_only": 1,
+   "no_copy": 1
   },
   {
    "fieldname": "evidence_pack_uri",
    "fieldtype": "Data",
    "label": "Evidence Pack URI",
-   "read_only": 1
+   "read_only": 1,
+   "no_copy": 1
   },
   {
    "fieldname": "employee_signature",
    "fieldtype": "Signature",
    "label": "Employee Signature",
-   "read_only": 1
+   "read_only": 1,
+   "no_copy": 1
   },
   {
    "fieldname": "amended_from",
@@ -348,13 +355,49 @@
    "fieldtype": "Select",
    "label": "Series",
    "options": "Contract-"
+  },
+  {
+   "fieldname": "signing_token_digest",
+   "fieldtype": "Data",
+   "label": "Signing Link Digest",
+   "hidden": 1,
+   "read_only": 1,
+   "no_copy": 1,
+   "print_hide": 1
+  },
+  {
+   "fieldname": "signing_expires_at",
+   "fieldtype": "Datetime",
+   "label": "Signing Link Expiry",
+   "hidden": 1,
+   "read_only": 1,
+   "no_copy": 1,
+   "print_hide": 1
+  },
+  {
+   "fieldname": "signing_snapshot",
+   "fieldtype": "Long Text",
+   "label": "Signing Snapshot",
+   "hidden": 1,
+   "read_only": 1,
+   "no_copy": 1,
+   "print_hide": 1
+  },
+  {
+   "fieldname": "signing_snapshot_hash",
+   "fieldtype": "Data",
+   "label": "Signing Snapshot Hash",
+   "hidden": 1,
+   "read_only": 1,
+   "no_copy": 1,
+   "print_hide": 1
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "is_submittable": 1,
  "links": [],
- "modified": "2026-05-04 19:53:38.037317",
+ "modified": "2026-12-05 01:00:00.000000",
  "modified_by": "farisamer2020@gmail.com",
  "module": "Wethaaq",
  "name": "Wethaaq Contract",
