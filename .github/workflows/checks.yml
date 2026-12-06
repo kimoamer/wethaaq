@@ -8,7 +8,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: pip install Pillow bleach Jinja2
+      - run: pip install Pillow "bleach[css]" Jinja2
       - run: python -m compileall -q wethaaq
       - run: python -m wethaaq.tests.run_security_checks
       - run: python wethaaq/tests/unit_lifecycle_check.py

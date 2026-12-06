@@ -8,7 +8,9 @@ requires-python = ">=3.10"
 readme = "README.md"
 dynamic = ["version"]
 dependencies = [
-    # "frappe~=15.0.0" # Installed and managed by bench.
+    # Frappe is installed and managed by bench.
+    "Pillow>=10",
+    "bleach[css]>=6,<7",
 ]
 
 [build-system]
