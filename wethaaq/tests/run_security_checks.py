@@ -24,6 +24,7 @@ utils = types.ModuleType("frappe.utils")
 NOW = datetime.datetime(2026, 12, 5, 8)
 utils.now_datetime = lambda: NOW
 utils.get_datetime = lambda value: value if isinstance(value, datetime.datetime) else datetime.datetime.fromisoformat(value)
+utils.getdate = lambda value: value.date() if isinstance(value, datetime.datetime) else value if isinstance(value, datetime.date) else datetime.date.fromisoformat(str(value)[:10])
 frappe.utils = utils
 sys.modules.update({"frappe": frappe, "frappe.utils": utils})
 api = importlib.import_module("wethaaq.api")
@@ -131,6 +132,9 @@ class SigningTests(unittest.TestCase):
         frappe.get_doc.assert_called_with("Wethaaq Contract", "C-1", for_update=True)
         values = self.doc.db_set.call_args.args[0]
         self.assertEqual(values["status"], "Signed")
+        self.assertEqual(values["signature_received_at"], NOW)
+        self.assertEqual(values["signed_snapshot_hash"], self.doc.signing_snapshot_hash)
+        self.assertEqual(values["signature_image_hash"], signing._digest(values["employee_signature"]))
         self.assertIsNone(values["signing_token_digest"])
         self.assertIsNone(values["signing_expires_at"])
         self.doc.__dict__.update(values)

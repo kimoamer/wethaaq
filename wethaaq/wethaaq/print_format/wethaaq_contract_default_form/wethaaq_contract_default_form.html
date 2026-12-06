@@ -135,115 +135,52 @@ Module: Wethaaq
   }
 </style>
 
-{% for page in layout %}
+{% set evidence = get_print_evidence(doc) %}
 <div class="page-break">
-
-  {# ── Standard System Header (letterhead) ── #}
-  <div {% if print_settings.repeat_header_footer %} id="header-html" class="hidden-pdf" {% endif %}>
-    {% if letter_head and not no_letterhead %}
-    <div class="letter-head">{{ letter_head }}</div>
-    {% endif %}
-    {%- if doc.meta.is_submittable and doc.docstatus == 2 -%}
-    <div class="text-center" document-status="cancelled">
-      <h4 style="text-decoration: none;">{{ _("CANCELLED") }}</h4>
-    </div>
-    {%- endif -%}
-  </div>
-
-  {# ── Document Title ── #}
-  <div class="doc-title">
-    EMPLOYMENT CONTRACT<br>
-    AGREEMENT
-  </div>
-
-  <div class="contract-summary" style="margin-bottom: 20px; padding: 15px; border: 1px solid #ccc; background-color: #f9f9f9;">
-    <h4 style="margin-top: 0; text-align: left; text-decoration: underline;">Contract Details / بيانات العقد</h4>
-    <table style="width: 100%; font-size: 14px; margin-bottom: 0;">
-      <tr>
-        <td style="width: 20%; padding-bottom: 8px;"><strong>Employee:</strong></td>
-        <td style="width: 30%; padding-bottom: 8px;">{{ doc.employee_name }}</td>
-        <td style="width: 20%; padding-bottom: 8px;"><strong>ID / Passport:</strong></td>
-        <td style="width: 30%; padding-bottom: 8px;">{{ doc.national_id or doc.passport_number or '-' }}</td>
-      </tr>
-      <tr>
-        <td style="padding-bottom: 8px;"><strong>Company:</strong></td>
-        <td style="padding-bottom: 8px;">{{ doc.company }}</td>
-        <td style="padding-bottom: 8px;"><strong>Legal Rep:</strong></td>
-        <td style="padding-bottom: 8px;">{{ doc.legal_representative or '-' }}<br><small>{{ doc.legal_representative_title or '' }}</small></td>
-      </tr>
-      <tr>
-        <td style="padding-bottom: 8px;"><strong>Designation:</strong></td>
-        <td style="padding-bottom: 8px;">{{ doc.designation or '-' }}</td>
-        <td style="padding-bottom: 8px;"><strong>Work Nature:</strong></td>
-        <td style="padding-bottom: 8px;">{{ doc.work_nature or '-' }}</td>
-      </tr>
-      <tr>
-        <td style="padding-bottom: 8px;"><strong>Salary:</strong></td>
-        <td style="padding-bottom: 8px;">{{ doc.get_formatted("basic_salary") }}</td>
-        <td style="padding-bottom: 8px;"><strong>Schedule:</strong></td>
-        <td style="padding-bottom: 8px;">
-          {% if doc.working_hours_per_day %}{{ doc.working_hours_per_day }} Hrs/Day {% endif %}
-          {% if doc.working_days_per_week %}({{ doc.working_days_per_week }} Days/Week){% endif %}
-        </td>
-      </tr>
-    </table>
-  </div>
-
-  <div class="contract-body">
-    {% if doc.template %}
-    {%- set template_html = frappe.db.get_value("Wethaaq Contract Template", doc.template, "content") -%}
-    {% if template_html %}
-    {{ frappe.render_template(template_html, {"doc": doc}) }}
+    {% if doc.docstatus == 2 %}<div class="text-center"><h4>{{ _("CANCELLED") }}</h4></div>{% endif %}
+    <div class="doc-title">{{ _("Employment Contract") }}</div>
+    {% if evidence.kind == "unavailable" %}
+    <p><strong>{{ _("Frozen terms unavailable or failed integrity verification. This document cannot be presented as signed evidence. Review the original retained contract.") }}</strong></p>
     {% else %}
-    <p><em>{{ _("The selected template '{0}' has no content.").format(doc.template) }}</em></p>
-    {% endif %}
+    {% if evidence.kind == "draft" %}
+    <p><strong>{{ _("Draft preview — not approved or signed.") }}</strong></p>
     {% else %}
-    <p><em>{{ _("No contract template selected. Please choose a template to populate the contract body.") }}</em></p>
+    <p>{{ _("Contract Status") }}: {{ evidence.status | e }}</p>
+    {% if evidence.snapshot.version != 2 %}
+    <p><em>{{ _("Legacy snapshot: only the originally captured terms are displayed.") }}</em></p>
     {% endif %}
-  </div>
+    {% endif %}
+    {% set contract = evidence.snapshot.contract %}
+    {% set template_html = evidence.snapshot.template_html %}
+    {% set appendices_html_list = evidence.snapshot.appendices %}
+    {% include "wethaaq/templates/includes/contract_terms.html" %}
 
-  {# ── Appendices & Clauses ── #}
-  {% if doc.appendices %}
-  <div class="appendix-section" style="margin-top: 40px;">
-    {% set ns = namespace(idx=0) %}
-    {% for appx in doc.appendices %}
-    {% if appx.clause %}
-    {% set ns.idx = ns.idx + 1 %}
-    {%- set clause_html = appx.clause_content
-    if appx.clause_content
-    else frappe.db.get_value("Wethaaq Clause", appx.clause, "content") -%}
-    <div class="appendix-item" style="margin-bottom: 30px;">
-      <div class="legal-heading">
-        {{ _("APPENDIX") }} {{ ns.idx }}: {{ appx.clause|upper }}
-      </div>
-      {% if clause_html %}
-      {{ frappe.render_template(clause_html, {"doc": doc}) }}
-      {% else %}
-      <p><em>{{ _("No content for clause '{0}'.").format(appx.clause) }}</em></p>
-      {% endif %}
+    {% if evidence.kind == "frozen" %}
+    <div class="signature-container">
+        <p>{{ _("Frozen Terms SHA-256") }}: <span style="word-wrap:break-word;">{{ evidence.snapshot_hash | e }}</span></p>
+        {% if evidence.signature_kind in ("verified", "legacy") %}
+        <p><strong>{{ _("Employee Signature") }}</strong></p>
+        <img src="{{ evidence.signature | e }}" alt="{{ _('Employee Signature') }}" style="max-width:250px; max-height:120px;">
+        {% if evidence.signature_kind == "verified" %}
+        <p>{{ _("Received At") }}: {{ evidence.received_at | e }}</p>
+        <p>{{ _("Signature Image SHA-256") }}: <span style="word-wrap:break-word;">{{ evidence.signature_hash | e }}</span></p>
+        {% else %}
+        <p><em>{{ _("Legacy signature; original signature timestamp and hash were not recorded.") }}</em></p>
+        {% endif %}
+        <p><em>{{ _("Emailed-link acknowledgement, not a qualified digital signature.") }}</em></p>
+        {% elif evidence.signature_kind == "paper" %}
+        <p>{{ _("HR verified a private paper attachment") }} — {{ evidence.paper_verified_at | e }}</p>
+        <p>{{ _("Recorded paper attachment SHA-256") }}: {{ evidence.paper_hash | e }}</p>
+        <p>{{ _("Use the original retained attachment as signed evidence.") }}</p>
+        {% elif evidence.signature_kind == "invalid" %}
+        <p><strong>{{ _("Signature evidence failed integrity verification; review the original.") }}</strong></p>
+        {% else %}
+        <p>{{ _("No verified employee signature is recorded.") }}</p>
+        {% endif %}
     </div>
+    {% else %}
+    <div class="signature-container"><p>{{ _("Employer Signature") }}: ____________________</p>
+    <p>{{ _("Employee Signature") }}: ____________________</p></div>
     {% endif %}
-    {% endfor %}
-  </div>
-  {% endif %}
-
-  {# ── Signature Block ── #}
-  <div class="signature-container">
-    <table class="signature-table">
-      <tr>
-        <td class="signature-td" style="padding-right: 30px;">
-          <p><strong>Employer:</strong> {{ doc.company or '____________________' }}</p>
-          <div class="signature-line"></div>
-          <p style="margin-top: 8px; font-size: 13px;">Signature</p>
-        </td>
-        <td class="signature-td" style="padding-left: 30px;">
-          <p><strong>Employee:</strong> {{ doc.employee_name or '____________________' }}</p>
-          <div class="signature-line"></div>
-          <p style="margin-top: 8px; font-size: 13px;">Signature</p>
-        </td>
-      </tr>
-    </table>
-  </div>
-
+    {% endif %}
 </div>
-{% endfor %}

@@ -90,11 +90,8 @@ def get_columns():
 def get_data(filters):
 	conditions, values = get_conditions(filters)
 
-	# Row-level permission check from Wethaaq Contract controller will be automatically
-	# applied by frappe.db.get_list if we use it, but since this is SQL we need to
-	# inject the match conditions if needed. Using get_all is safer for permissions.
-
-	data = frappe.get_all(
+	# Respect native row and user permissions for salary and identity data.
+	data = frappe.get_list(
 		"Wethaaq Contract",
 		filters=conditions,
 		fields=[
@@ -110,7 +107,7 @@ def get_data(filters):
 			"basic_salary",
 			"currency"
 		],
-		order_by="start_date desc"
+		order_by="start_date desc", limit_page_length=0
 	)
 	
 	return data

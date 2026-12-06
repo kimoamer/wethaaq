@@ -1,5 +1,7 @@
+import hashlib
 import frappe
 from frappe import _
+from frappe.utils import now_datetime
 
 from wethaaq.signing import pending_snapshot, validated_signature
 
@@ -48,6 +50,9 @@ def submit_signature(name, token, signature):
 		frappe.throw(_("Please provide a valid signature image."))
 	contract.db_set({
 		"employee_signature": image,
+		"signature_received_at": now_datetime(),
+		"signature_image_hash": hashlib.sha256(image.encode("utf-8")).hexdigest(),
+		"signed_snapshot_hash": contract.signing_snapshot_hash,
 		"status": "Active" if contract.status == "Active" else "Signed",
 		"signing_token_digest": None,
 		"signing_expires_at": None,

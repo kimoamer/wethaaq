@@ -144,24 +144,25 @@ frappe.ui.form.on("Wethaaq Contract", {
 
     // ── Field Events ────────────────────────────────────────────────
 
-    employee(frm) {
-        if (!frm.doc.employee) return;
-
-        frappe.db.get_value("Employee", frm.doc.employee, [
-            "employee_name", "company", "department", "custom_national_id",
-            "passport_number", "custom_governorate", "current_address"
-        ], (r) => {
-            if (r) {
-                frm.set_value("employee_name", r.employee_name || "");
-                frm.set_value("company", r.company || "");
-                frm.set_value("department", r.department || "");
-                frm.set_value("national_id", r.custom_national_id || "");
-                frm.set_value("passport_number", r.passport_number || "");
-                frm.set_value("governorate", r.custom_governorate || "");
-                frm.set_value("current_address", r.current_address || "");
-                frm.trigger("fetch_salary_assignment");
-            }
+    async employee(frm) {
+        if (!frm.doc.employee || frm.doc.docstatus !== 0) return;
+        const employee = frm.doc.employee;
+        const r = await frappe.call({
+            method: "wethaaq.identity.employee_contract_details",
+            args: { employee }
         });
+        if (frm.doc.employee !== employee || frm.doc.docstatus !== 0 || !r.message) return;
+        const values = r.message;
+        await frm.set_value("company", values.company || "");
+        await frm.set_value({
+            employee_name: values.employee_name || "",
+            department: values.department || "",
+            national_id: values.national_id || "",
+            passport_number: values.passport_number || "",
+            governorate: values.governorate || "",
+            current_address: values.current_address || ""
+        });
+        frm.trigger("fetch_salary_assignment");
     },
 
     start_date(frm) {

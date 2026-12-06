@@ -12,6 +12,7 @@ from frappe.utils import flt, getdate, today, now_datetime
 
 from wethaaq.access import require_employee_access, require_company_access
 from wethaaq.signing import build_snapshot, new_signing_link, verified_snapshot
+from wethaaq.identity import validate_draft_identity
 
 
 SALARY_ASSIGNMENT_FIELD_MAP = {
@@ -45,6 +46,8 @@ class WethaaqContract(Document):
 				if self.company != employee_company:
 					frappe.throw(_("Contract company must match the employee's company."))
 		self.validate_active_employee()
+		if self.employee:
+			validate_draft_identity(self)
 		self.sync_salary_from_assignment()
 		self.render_salary_clause_snapshot()
 
@@ -54,6 +57,9 @@ class WethaaqContract(Document):
 		# Submission is approval of terms, not proof of a signature.
 		self.status = "Review"
 		self.employee_signature = None
+		self.signature_received_at = None
+		self.signature_image_hash = None
+		self.signed_snapshot_hash = None
 		self.signing_token_digest = None
 		self.signing_expires_at = None
 		self.evidence_pack_uri = None
@@ -67,6 +73,19 @@ class WethaaqContract(Document):
 
 	def on_submit(self):
 		self._log_hris_event(f"Contract {self.name} approved for review/signing.")
+
+	def before_update_after_submit(self):
+		# State and evidence are only changed by locked server actions.
+		previous = self.get_doc_before_save()
+		if not previous:
+			frappe.throw(_("Submitted contract evidence cannot be changed directly."))
+		for field in ("status", "signing_snapshot", "signing_snapshot_hash", "employee_signature",
+		              "signature_received_at", "signature_image_hash", "signed_snapshot_hash",
+		              "signing_token_digest", "signing_expires_at", "paper_evidence_hash",
+		              "paper_verified_by", "paper_verified_at", "contract_file", "termination_date",
+		              "termination_reason"):
+			if self.get(field) != previous.get(field):
+				frappe.throw(_("Use the authorized contract lifecycle actions to change signed evidence."))
 
 	def before_cancel(self):
 		self.status = "Terminated"

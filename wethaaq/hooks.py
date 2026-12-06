@@ -75,10 +75,7 @@ app_include_icons = "wethaaq/icons/wethaaq/icons.svg"
 # ----------
 
 # add methods and filters to jinja environment
-# jinja = {
-# 	"methods": "wethaaq.utils.jinja_methods",
-# 	"filters": "wethaaq.utils.jinja_filters"
-# }
+jinja = {"methods": ["wethaaq.signing.get_print_evidence"]}
 
 # Fixtures — export with: bench export-fixtures
 # ----------

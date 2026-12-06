@@ -1,0 +1,31 @@
+{# The same frozen terms are displayed by the guest signer and authorized print view. #}
+<table class="contract-details-table" style="width:100%; border-collapse:collapse; margin-bottom:18px;">
+{% for field, label in [
+    ("name", "Contract No."), ("employee_name", "Employee"), ("employee", "Employee ID"),
+    ("national_id", "National ID"), ("passport_number", "Passport Number"), ("company", "Company"),
+    ("department", "Department"), ("designation", "Designation"), ("legal_representative", "Legal Representative"),
+    ("legal_representative_title", "Representative Title"), ("current_address", "Address"), ("governorate", "Governorate"),
+    ("start_date", "Start Date"), ("end_date", "End Date"), ("contract_type", "Contract Type"),
+    ("work_nature", "Work Nature"), ("working_hours_per_day", "Hours per Day"), ("working_days_per_week", "Days per Week"),
+    ("work_start_time", "Work Start"), ("work_end_time", "Work End"), ("basic_salary", "Basic Salary"),
+    ("currency", "Currency"), ("hourly_rate", "Hourly Rate"), ("variables", "Variable Pay"),
+    ("representative_transportation_allowance", "Transportation Allowance"), ("other_expenses", "Other Expenses"),
+    ("car_rent", "Car Rent"), ("safe_allowance", "Safe Allowance"), ("governing_law", "Governing Law")
+] %}
+{% if contract.get(field) is not none and contract.get(field) != "" %}
+<tr><td class="label" style="width:32%; padding:4px; font-weight:bold;">{{ _(label) | e }}</td>
+<td style="padding:4px;">{{ contract.get(field) | e }}</td></tr>
+{% endif %}
+{% endfor %}
+</table>
+<div class="contract-body">{{ template_html | safe }}</div>
+{% if appendices_html_list %}
+<div class="appendix-section">
+    {% for appx in appendices_html_list %}
+    <div class="appendix-item">
+        <h4 class="appendix-title">{{ _("Appendix") }} {{ loop.index }}: {{ appx.clause | e }}</h4>
+        {{ appx.html | safe }}
+    </div>
+    {% endfor %}
+</div>
+{% endif %}

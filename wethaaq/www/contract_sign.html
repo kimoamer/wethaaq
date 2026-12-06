@@ -101,64 +101,7 @@
 <div class="contract-container">
     <h2 class="page-title">{{ _("Employment Contract") }}</h2>
 
-    <table class="contract-details-table">
-        <tr>
-            <td class="label">{{ _("Contract No.") }}</td>
-            <td>{{ contract.name }}</td>
-        </tr>
-        <tr>
-            <td class="label">{{ _("Employee") }}</td>
-            <td>{{ contract.employee_name or contract.employee }}</td>
-        </tr>
-        {% if contract.department %}
-        <tr>
-            <td class="label">{{ _("Department") }}</td>
-            <td>{{ contract.department }}</td>
-        </tr>
-        {% endif %}
-        <tr>
-            <td class="label">{{ _("Period") }}</td>
-            <td>
-                {{ frappe.utils.format_date(contract.start_date) }}
-                {% if contract.end_date %} → {{ frappe.utils.format_date(contract.end_date) }}{% else %} ({{
-                _("Open-Ended") }}){% endif %}
-            </td>
-        </tr>
-        <tr>
-            <td class="label">{{ _("Type") }}</td>
-            <td>{{ contract.contract_type }}</td>
-        </tr>
-    </table>
-
-    <hr style="border:1px solid #ccc; margin:20px 0;">
-
-    <div class="contract-body">
-        {% if template_html %}
-        {{ template_html }}
-        {% else %}
-        <p><em>{{ _("No contract template selected.") }}</em></p>
-        {% endif %}
-    </div>
-
-    {% if appendices_html_list %}
-    <div class="appendix-section">
-        <h3>{{ _("Appendices & Clauses") }}</h3>
-        {% set ns = namespace(idx=0) %}
-        {% for appx in appendices_html_list %}
-        {% set ns.idx = ns.idx + 1 %}
-        <div class="appendix-item">
-            <div class="appendix-title">{{ _("Appendix") }} {{ ns.idx }}: {{ appx.clause }}</div>
-            {{ appx.html }}
-        </div>
-        {% endfor %}
-    </div>
-    {% endif %}
-
-    {% if contract.governing_law %}
-    <p style="margin-top: 20px; font-size:12px; color:#666; text-align: center;">
-        {{ _("This contract is governed by") }}: {{ contract.governing_law }}
-    </p>
-    {% endif %}
+    {% include "wethaaq/templates/includes/contract_terms.html" %}
 
     <!-- Signature Section -->
     {% if has_signature %}

@@ -54,6 +54,9 @@
   "content_hash",
   "evidence_pack_uri",
   "employee_signature",
+  "signature_received_at",
+  "signature_image_hash",
+  "signed_snapshot_hash",
   "signing_snapshot_hash",
   "signing_snapshot",
   "signing_expires_at",
@@ -429,13 +432,34 @@
    "label": "Paper Verified At",
    "read_only": 1,
    "no_copy": 1
+  },
+  {
+   "fieldname": "signature_received_at",
+   "fieldtype": "Datetime",
+   "label": "Signature Received At",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "signature_image_hash",
+   "fieldtype": "Data",
+   "label": "Signature Image SHA-256",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "signed_snapshot_hash",
+   "fieldtype": "Data",
+   "label": "Signed Terms SHA-256",
+   "read_only": 1,
+   "no_copy": 1
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "is_submittable": 1,
  "links": [],
- "modified": "2026-12-06 11:45:00.000000",
+ "modified": "2026-12-06 13:15:00.000000",
  "modified_by": "farisamer2020@gmail.com",
  "module": "Wethaaq",
  "name": "Wethaaq Contract",
