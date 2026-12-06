@@ -10,6 +10,8 @@ def check_contract_expiry():
 	(Wethaaq Contract Expiry fixture). This task only creates system ToDos
 	to ensure in-app visibility alongside the email alert.
 	"""
+	# Expiration is a lifecycle transition independent of alert configuration.
+	expire_ended_contracts()
 	if not frappe.db.exists("Notification", "Wethaaq Contract Expiry"):
 		return
 
@@ -23,7 +25,7 @@ def check_contract_expiry():
 
 	expiring_contracts = frappe.get_all(
 		"Wethaaq Contract",
-		filters={"status": "Active", "end_date": target_date},
+		filters={"docstatus": 1, "status": "Active", "end_date": target_date},
 		fields=["name", "employee", "end_date"],
 	)
 
@@ -61,7 +63,8 @@ def _create_expiry_todos(contracts, recipient_users, days_in_advance):
 		)
 
 		for user in recipient_users:
-			_create_todo_if_not_exists(contract.name, user, description)
+			if frappe.has_permission("Wethaaq Contract", "read", doc=contract.name, user=user):
+				_create_todo_if_not_exists(contract.name, user, description)
 
 
 def _create_todo_if_not_exists(contract_name: str, user: str, description: str):
@@ -92,3 +95,14 @@ def _create_todo_if_not_exists(contract_name: str, user: str, description: str):
 			"status": "Open",
 		}
 	).insert(ignore_permissions=True)
+
+
+def expire_ended_contracts():
+	"""Expire submitted records only; preserve frozen terms and signatures."""
+	for name in frappe.get_all("Wethaaq Contract", filters={
+		"docstatus": 1, "status": ["in", ["Active", "Review", "Awaiting Signature", "Signed"]],
+		"end_date": ["<", today()],
+	}, pluck="name"):
+		doc = frappe.get_doc("Wethaaq Contract", name, for_update=True)
+		if doc.docstatus == 1 and doc.status in ("Active", "Review", "Awaiting Signature", "Signed") and doc.end_date and str(doc.end_date)[:10] < today():
+			doc.db_set({"status": "Expired", "signing_token_digest": None, "signing_expires_at": None})

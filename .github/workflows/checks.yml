@@ -11,3 +11,5 @@ jobs:
       - run: pip install Pillow
       - run: python -m compileall -q wethaaq
       - run: python -m wethaaq.tests.run_security_checks
+      - run: python wethaaq/tests/unit_lifecycle_check.py
+      - run: node --check wethaaq/wethaaq/doctype/wethaaq_contract/wethaaq_contract.js

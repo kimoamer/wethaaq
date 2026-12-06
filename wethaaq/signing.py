@@ -71,11 +71,28 @@ def new_signing_link(snapshot, now=None):
 	}
 
 
+def verified_snapshot(doc):
+	"""Return validated frozen terms without accepting a signing token."""
+	snapshot = doc.get("signing_snapshot")
+	checksum = doc.get("signing_snapshot_hash")
+	if not snapshot or not checksum or not hmac.compare_digest(checksum, _digest(snapshot)):
+		return None
+	try:
+		data = json.loads(snapshot)
+		if not isinstance(data.get("contract"), dict) or data["contract"].get("name") != doc.name:
+			return None
+		if not isinstance(data.get("template_html"), str) or not isinstance(data.get("appendices"), list):
+			return None
+		return data
+	except (ValueError, TypeError, AttributeError):
+		return None
+
+
 def pending_snapshot(doc, token, now=None):
 	"""Return the frozen payload only for an unconsumed, current signing link."""
 	if not isinstance(token, str) or not TOKEN_RE.fullmatch(token):
 		return None
-	if doc.docstatus != 1 or doc.status not in {"Review", "Active"} or doc.employee_signature:
+	if doc.docstatus != 1 or doc.status not in {"Review", "Awaiting Signature", "Active"} or doc.employee_signature or doc.get("paper_evidence_hash"):
 		return None
 	stored = doc.get("signing_token_digest")
 	expires = doc.get("signing_expires_at")
@@ -87,17 +104,7 @@ def pending_snapshot(doc, token, now=None):
 		return None
 	if get_datetime(expires) <= (now or now_datetime()):
 		return None
-	if not hmac.compare_digest(checksum, _digest(snapshot)):
-		return None
-	try:
-		data = json.loads(snapshot)
-		if not isinstance(data.get("contract"), dict) or data["contract"].get("name") != doc.name:
-			return None
-		if not isinstance(data.get("template_html"), str) or not isinstance(data.get("appendices"), list):
-			return None
-		return data
-	except (ValueError, TypeError, AttributeError):
-		return None
+	return verified_snapshot(doc)
 
 
 def validated_signature(value):

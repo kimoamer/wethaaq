@@ -8,10 +8,10 @@ from urllib.parse import urlencode
 import frappe
 from frappe import _
 from frappe.model.document import Document
-from frappe.utils import flt, getdate, today
+from frappe.utils import flt, getdate, today, now_datetime
 
 from wethaaq.access import require_employee_access, require_company_access
-from wethaaq.signing import build_snapshot, new_signing_link
+from wethaaq.signing import build_snapshot, new_signing_link, verified_snapshot
 
 
 SALARY_ASSIGNMENT_FIELD_MAP = {
@@ -50,22 +50,47 @@ class WethaaqContract(Document):
 
 	def before_submit(self):
 		self.freeze_contract_version()
-		if self.status == "Draft":
-			self.status = "Review"
+		# Persist the actual approval state before the database update.
+		# Submission is approval of terms, not proof of a signature.
+		self.status = "Review"
+		self.employee_signature = None
+		self.signing_token_digest = None
+		self.signing_expires_at = None
+		self.evidence_pack_uri = None
+		self.paper_evidence_hash = None
+		self.paper_verified_by = None
+		self.paper_verified_at = None
+		self.termination_date = None
+		self.termination_reason = None
+		self.signing_snapshot = build_snapshot(self)
+		self.signing_snapshot_hash = hashlib.sha256(self.signing_snapshot.encode("utf-8")).hexdigest()
 
 	def on_submit(self):
-		self.status = "Active"
-		self._log_hris_event(f"Contract {self.name} activated for {self.employee}. Basic Salary: {self.basic_salary}")
+		self._log_hris_event(f"Contract {self.name} approved for review/signing.")
+
+	def before_cancel(self):
+		self.status = "Terminated"
+		self.signing_token_digest = None
+		self.signing_expires_at = None
 
 	def on_cancel(self):
-		self.status = "Terminated"
 		self._log_hris_event(f"Contract {self.name} cancelled/terminated for {self.employee}.")
 
 	# ── Validations ────────────────────────────────────────────────
 
 	def validate_dates(self):
-		if self.end_date and self.start_date and self.end_date < self.start_date:
+		if self.end_date and self.start_date and getdate(self.end_date) < getdate(self.start_date):
 			frappe.throw(_("End Date cannot be before Start Date"))
+		if self.get("renewed_from"):
+			previous = frappe.get_doc("Wethaaq Contract", self.renewed_from)
+			previous.check_permission("read")
+			if previous.docstatus != 1 or previous.employee != self.employee or previous.company != self.company:
+				frappe.throw(_("Renewal must reference a submitted contract for the same employee and company."))
+			if previous.status not in ("Active", "Expired", "Terminated"):
+				frappe.throw(_("Only active, expired or terminated contracts can be renewed."))
+			end = previous.termination_date if previous.status == "Terminated" and previous.termination_date else previous.end_date
+			if not end or not self.start_date or getdate(self.start_date) <= getdate(end):
+				frappe.throw(_("Renewal must start after the previous contract ends. Open-ended contracts require HR review."))
 
 	def validate_active_employee(self):
 		"""Ensures the linked employee is in Active status, not just that they exist."""
@@ -203,7 +228,7 @@ class WethaaqContract(Document):
 		doc = self._saved_contract_for_action()
 		# Legacy releases could set Signed on email dispatch alone. Such unsigned
 		# contracts may be reissued, but existing real signatures are never replaced.
-		if doc.status not in {"Review", "Draft", "Active", "Signed"} or doc.employee_signature:
+		if doc.status not in {"Review", "Awaiting Signature", "Draft", "Active", "Signed"} or doc.employee_signature or doc.get("paper_evidence_hash"):
 			frappe.throw(_("This contract is not eligible for a new signing request."))
 
 		employee_email = frappe.db.get_value("Employee", doc.employee, "company_email")
@@ -212,10 +237,18 @@ class WethaaqContract(Document):
 		if not employee_email:
 			frappe.throw(_("Employee must have a Company Email or Personal Email set to receive the contract."))
 
-		snapshot = build_snapshot(doc)
+		if doc.end_date and getdate(doc.end_date) < getdate(today()):
+			frappe.throw(_("The contract end date has passed. Review renewal instead."))
+		if doc.signing_snapshot or doc.signing_snapshot_hash:
+			if not verified_snapshot(doc):
+				frappe.throw(_("Stored contract terms failed integrity verification. Review the original contract."))
+			snapshot = doc.signing_snapshot
+		else:
+			# Legacy approved contracts have no frozen rendering. The first
+			# issue establishes a snapshot, without pretending it is historical.
+			snapshot = build_snapshot(doc)
 		token, values = new_signing_link(snapshot)
-		# Keep already-active paper contracts active; sending an email is not signing.
-		values["status"] = "Active" if doc.status == "Active" else "Review"
+		values["status"] = "Active" if doc.status == "Active" else "Awaiting Signature"
 		if "/contract_sign?" in (doc.evidence_pack_uri or ""):
 			values["evidence_pack_uri"] = None  # legacy field was incorrectly used for the link
 		doc.db_set(values)
@@ -240,20 +273,61 @@ class WethaaqContract(Document):
 	def mark_as_active(self):
 		"""Activate a contract that actually completed electronic signing."""
 		doc = self._saved_contract_for_action()
-		if doc.status != "Signed" or not doc.employee_signature:
-			frappe.throw(_("Only contracts with a completed employee signature can be activated by this action."))
+		doc.check_permission("submit")
+		if doc.status != "Signed" or not doc.employee_signature or not verified_snapshot(doc):
+			frappe.throw(_("A completed employee signature and verified frozen terms are required."))
+		if doc.end_date and getdate(doc.end_date) < getdate(today()):
+			frappe.throw(_("The contract end date has passed."))
 		doc.db_set("status", "Active")
 		doc._log_hris_event(f"Contract {doc.name} marked as Active manually.")
+
+	@frappe.whitelist(methods=["POST"])
+	def activate_paper_contract(self, file_url=None):
+		"""Record HR's explicit verification of a private attached signed copy."""
+		doc = self._saved_contract_for_action()
+		doc.check_permission("submit")
+		if doc.status not in ("Review", "Awaiting Signature") or doc.employee_signature:
+			frappe.throw(_("Only an unsigned contract awaiting review/signature can use paper verification."))
+		if not verified_snapshot(doc):
+			frappe.throw(_("Verified frozen contract terms are required."))
+		if doc.end_date and getdate(doc.end_date) < getdate(today()):
+			frappe.throw(_("The contract end date has passed."))
+		url = file_url or doc.contract_file
+		if not isinstance(url, str) or not url.startswith("/private/files/"):
+			frappe.throw(_("Attach the signed paper contract as a private file."))
+		name = frappe.db.get_value("File", {
+			"file_url": url, "attached_to_doctype": doc.doctype,
+			"attached_to_name": doc.name, "is_private": 1,
+		}, "name")
+		if not name:
+			frappe.throw(_("The signed file must be attached to this contract."))
+		evidence = frappe.get_doc("File", name, for_update=True)
+		evidence.check_permission("read")
+		content = evidence.get_content()
+		if not isinstance(content, bytes) or not content:
+			frappe.throw(_("The signed file must contain readable binary evidence."))
+		doc.db_set({
+			"status": "Active", "contract_file": url,
+			"paper_evidence_hash": hashlib.sha256(content).hexdigest(),
+			"paper_verified_by": frappe.session.user, "paper_verified_at": now_datetime(),
+			"signing_token_digest": None, "signing_expires_at": None,
+		})
+		doc.add_comment("Comment", _("HR verified the attached signed paper contract."))
 
 	@frappe.whitelist(methods=["POST"])
 	def terminate_contract(self, termination_date=None, reason=None):
 		"""Terminate a submitted contract and revoke its pending signing link."""
 		doc = self._saved_contract_for_action()
+		doc.check_permission("cancel")
 		if doc.status in {"Terminated", "Cancelled", "Expired", "Archived"}:
 			frappe.throw(_("Contract is already in an inactive state ({0}).").format(doc.status))
 		termination_date = termination_date or today()
 		if getdate(termination_date) < getdate(doc.start_date):
 			frappe.throw(_("Termination date cannot be before the contract start date."))
+		if getdate(termination_date) > getdate(today()):
+			frappe.throw(_("This action is for effective termination, not a future scheduled termination."))
+		if not isinstance(reason, str) or not reason.strip():
+			frappe.throw(_("Termination reason is required."))
 		values = {
 			"status": "Terminated", "termination_date": termination_date,
 			"signing_token_digest": None, "signing_expires_at": None,

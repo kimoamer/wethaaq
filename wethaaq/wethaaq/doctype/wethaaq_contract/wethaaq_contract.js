@@ -31,7 +31,7 @@ frappe.ui.form.on("Wethaaq Contract", {
         frm.trigger("setup_representatives_options");
 
         if (frm.doc.docstatus === 1) {
-            if (["Draft", "Review", "Active", "Signed"].includes(frm.doc.status) && !frm.doc.employee_signature) {
+            if (["Draft", "Review", "Awaiting Signature", "Active", "Signed"].includes(frm.doc.status) && !frm.doc.employee_signature && !frm.doc.paper_evidence_hash) {
                 frm.add_custom_button(__("Send for E-Signature"), () => {
                     frappe.confirm(
                         __("Send contract {0} for e-signature?", [frm.doc.name]),
@@ -48,6 +48,35 @@ frappe.ui.form.on("Wethaaq Contract", {
                             });
                         }
                     );
+                }, __("Actions"));
+            }
+
+            if (["Review", "Awaiting Signature"].includes(frm.doc.status) && !frm.doc.employee_signature) {
+                frm.add_custom_button(__("Verify Signed Paper Contract"), () => {
+                    frappe.prompt([{
+                        label: __("Private Signed Attachment"), fieldname: "file_url", fieldtype: "Data",
+                        default: frm.doc.contract_file || "", reqd: 1,
+                        description: __("Attach the signed copy privately to this contract first.")
+                    }], (values) => {
+                        frappe.confirm(__("Confirm that HR verified the signed paper copy?"), () =>
+                            frappe.call({
+                                method: "activate_paper_contract", doc: frm.doc, args: values,
+                                callback(r) { if (!r.exc) frm.reload_doc(); }
+                            })
+                        );
+                    }, __("Paper Contract Verification"), __("Verify"));
+                }, __("Actions"));
+            }
+            if (["Active", "Expired", "Terminated"].includes(frm.doc.status) &&
+                (frm.doc.end_date || frm.doc.termination_date)) {
+                frm.add_custom_button(__("Renew Contract"), () => {
+                    const end = frm.doc.status === "Terminated" && frm.doc.termination_date
+                        ? frm.doc.termination_date : frm.doc.end_date;
+                    frappe.new_doc("Wethaaq Contract", {
+                        employee: frm.doc.employee, company: frm.doc.company,
+                        contract_type: frm.doc.contract_type, renewed_from: frm.doc.name,
+                        start_date: frappe.datetime.add_days(end, 1)
+                    });
                 }, __("Actions"));
             }
 

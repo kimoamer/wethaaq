@@ -59,6 +59,10 @@
   "signing_expires_at",
   "signing_token_digest",
   "amended_from",
+  "renewed_from",
+  "paper_evidence_hash",
+  "paper_verified_by",
+  "paper_verified_at",
   "appendices_section",
   "appendices"
  ],
@@ -277,21 +281,25 @@
    "in_list_view": 1,
    "in_standard_filter": 1,
    "label": "Status",
-   "options": "Draft\nReview\nSigned\nActive\nExpired\nTerminated\nArchived"
+   "options": "Draft\nReview\nAwaiting Signature\nSigned\nActive\nExpired\nTerminated\nArchived",
+   "read_only": 1,
+   "no_copy": 1
   },
   {
    "depends_on": "eval:doc.status === 'Terminated'",
    "fieldname": "termination_date",
    "fieldtype": "Date",
    "label": "Termination Date",
-   "read_only": 1
+   "read_only": 1,
+   "no_copy": 1
   },
   {
    "depends_on": "eval:doc.status === 'Terminated'",
    "fieldname": "termination_reason",
    "fieldtype": "Small Text",
    "label": "Termination Reason",
-   "read_only": 1
+   "read_only": 1,
+   "no_copy": 1
   },
   {
    "fieldname": "governing_law",
@@ -306,7 +314,8 @@
   {
    "fieldname": "contract_file",
    "fieldtype": "Attach",
-   "label": "Contract File"
+   "label": "Contract File",
+   "no_copy": 1
   },
   {
    "fieldname": "content_hash",
@@ -391,13 +400,42 @@
    "read_only": 1,
    "no_copy": 1,
    "print_hide": 1
+  },
+  {
+   "fieldname": "renewed_from",
+   "fieldtype": "Link",
+   "options": "Wethaaq Contract",
+   "label": "Renewed From",
+   "no_copy": 1
+  },
+  {
+   "fieldname": "paper_evidence_hash",
+   "fieldtype": "Data",
+   "label": "Paper Evidence SHA-256",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "paper_verified_by",
+   "fieldtype": "Link",
+   "options": "User",
+   "label": "Paper Verified By",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "paper_verified_at",
+   "fieldtype": "Datetime",
+   "label": "Paper Verified At",
+   "read_only": 1,
+   "no_copy": 1
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "is_submittable": 1,
  "links": [],
- "modified": "2026-12-05 01:00:00.000000",
+ "modified": "2026-12-06 11:45:00.000000",
  "modified_by": "farisamer2020@gmail.com",
  "module": "Wethaaq",
  "name": "Wethaaq Contract",
